@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hoja de Cálculo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            padding: 2rem;
+        }
+        .header-cell, .row-header {
+            background-color: #e5e7eb;
+            font-weight: bold;
+            text-align: center;
+        }
+        .data-cell {
+            background-color: #ffffff;
+            border: 1px solid #d1d5db;
+        }
+        .data-cell.selected {
+            outline: 2px solid #3b82f6;
+            outline-offset: -2px;
+        }
+        .data-cell.selected-column {
+            background-color: #dbeafe;
+        }
+        .data-cell.selected-row {
+            background-color: #dbeafe;
+        }
+        .draggable {
+            cursor: grab;
+        }
+        .dragging {
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 p-8">
+
+    <div class="max-w-4xl mx-auto bg-white rounded-lg shadow-xl p-6">
+        <h1 class="text-3xl font-bold mb-4 text-center text-gray-800">Hoja de Cálculo Interactiva</h1>
+        <p class="text-gray-600 text-center mb-6">
+            Usa este documento para organizar datos y optimizar su presentación. Ahora la función de arrastrar y soltar las columnas funciona correctamente.
+        </p>
+
+        <!-- Contenedor para la hoja de cálculo y los controles -->
+        <div class="overflow-x-auto relative rounded-lg border border-gray-300 shadow-md">
+            
+            <!-- Herramientas y acciones -->
+            <div class="p-4 bg-gray-50 flex flex-wrap gap-4 items-center justify-center">
+                <div class="flex items-center space-x-2">
+                    <label for="rows" class="text-sm font-medium text-gray-700">Filas:</label>
+                    <input type="number" id="rows" value="5" min="1" class="w-16 p-1 text-center border rounded-md focus:ring-blue-500 focus:border-blue-500">
+                    <button id="add-row-btn" class="px-3 py-1 bg-blue-500 text-white text-sm rounded-md hover:bg-blue-600 transition duration-150 ease-in-out">Añadir</button>
+                    <button id="remove-row-btn" class="px-3 py-1 bg-red-500 text-white text-sm rounded-md hover:bg-red-600 transition duration-150 ease-in-out">Eliminar</button>
+                </div>
+
+                <div class="flex items-center space-x-2">
+                    <label for="cols" class="text-sm font-medium text-gray-700">Columnas:</label>
+                    <input type="number" id="cols" value="4" min="1" class="w-16 p-1 text-center border rounded-md focus:ring-blue-500 focus:border-blue-500">
+                    <button id="add-col-btn" class="px-3 py-1 bg-blue-500 text-white text-sm rounded-md hover:bg-blue-600 transition duration-150 ease-in-out">Añadir</button>
+                    <button id="remove-col-btn" class="px-3 py-1 bg-red-500 text-white text-sm rounded-md hover:bg-red-600 transition duration-150 ease-in-out">Eliminar</button>
+                </div>
+                
+                <button id="optimize-btn" class="px-4 py-2 bg-green-500 text-white text-sm font-semibold rounded-md shadow-sm hover:bg-green-600 transition duration-150 ease-in-out">
+                    Optimizar Presentación (Tarea en binas)
+                </button>
+            </div>
+
+            <!-- Tabla de la hoja de cálculo -->
+            <table id="spreadsheet" class="w-full table-fixed border-collapse">
+                <thead>
+                    <tr id="header-row"></tr>
+                </thead>
+                <tbody id="body-row"></tbody>
+            </table>
+        </div>
+        
+        <div id="message-box" class="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-700 hidden"></div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Referencias a los elementos del DOM
+            const spreadsheet = document.getElementById('spreadsheet');
+            const headerRow = document.getElementById('header-row');
+            const bodyRow = document.getElementById('body-row');
+            const messageBox = document.getElementById('message-box');
+            const rowsInput = document.getElementById('rows');
+            const colsInput = document.getElementById('cols');
+            const addRowBtn = document.getElementById('add-row-btn');
+            const removeRowBtn = document.getElementById('remove-row-btn');
+            const addColBtn = document.getElementById('add-col-btn');
+            const removeColBtn = document.getElementById('remove-col-btn');
+            const optimizeBtn = document.getElementById('optimize-btn');
+
+            const columnLabels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            let initialHeaders = ['Calificación', 'Materia', 'Nombre', 'ID'];
+            const initialData = [
+                ['95', 'Matemáticas', 'Ana', '001'],
+                ['88', 'Historia', 'Luis', '002'],
+                ['76', 'Ciencias', 'Sofía', '003'],
+                ['92', 'Arte', 'Pablo', '004'],
+                ['85', 'Inglés', 'Elena', '005']
+            ];
+
+            // Genera la cuadrícula inicial con datos desordenados
+            function generateGrid() {
+                const numRows = initialData.length;
+                const numCols = initialHeaders.length;
+                rowsInput.value = numRows;
+                colsInput.value = numCols;
+
+                // Limpiar la tabla
+                headerRow.innerHTML = '';
+                bodyRow.innerHTML = '';
+
+                // Crear cabeceras
+                const emptyTh = document.createElement('th');
+                emptyTh.classList.add('p-2', 'border', 'header-cell');
+                headerRow.appendChild(emptyTh);
+
+                initialHeaders.forEach((headerText, index) => {
+                    let th = document.createElement('th');
+                    th.classList.add('p-2', 'border', 'header-cell', 'draggable');
+                    th.setAttribute('draggable', 'true');
+                    th.textContent = headerText;
+                    th.dataset.colIndex = index;
+                    headerRow.appendChild(th);
+                });
+
+                // Crear filas con datos
+                initialData.forEach((rowData, rowIndex) => {
+                    let tr = document.createElement('tr');
+                    // Cabecera de fila
+                    let rowHeader = document.createElement('th');
+                    rowHeader.classList.add('p-2', 'border', 'row-header', 'text-sm');
+                    rowHeader.textContent = rowIndex + 1;
+                    tr.appendChild(rowHeader);
+
+                    rowData.forEach((cellData, colIndex) => {
+                        let td = document.createElement('td');
+                        td.classList.add('p-2', 'data-cell');
+                        td.textContent = cellData;
+                        td.tabIndex = 0;
+                        tr.appendChild(td);
+                    });
+                    bodyRow.appendChild(tr);
+                });
+            }
+
+            // Manejo de eventos para la edición de celdas
+            bodyRow.addEventListener('click', (event) => {
+                const target = event.target;
+                if (target.tagName === 'TD' && !target.querySelector('input')) {
+                    const originalText = target.textContent;
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.value = originalText;
+                    input.classList.add('w-full', 'h-full', 'p-0', 'm-0', 'border-none', 'outline-none');
+                    
+                    target.textContent = '';
+                    target.appendChild(input);
+                    input.focus();
+
+                    input.addEventListener('blur', () => {
+                        target.textContent = input.value;
+                    });
+                }
+            });
+
+            // Lógica para arrastrar y soltar columnas
+            let draggedCol = null;
+
+            headerRow.addEventListener('dragstart', (e) => {
+                const target = e.target;
+                if (target.tagName === 'TH' && target.classList.contains('draggable')) {
+                    draggedCol = target;
+                    e.dataTransfer.effectAllowed = 'move';
+                    // Usar un temporizador para evitar el conflicto con la selección de texto
+                    setTimeout(() => {
+                        target.classList.add('dragging');
+                    }, 0);
+                }
+            });
+
+            headerRow.addEventListener('dragover', (e) => {
+                e.preventDefault(); // Permite la zona de arrastre
+                const target = e.target.closest('th');
+                if (target && draggedCol && target !== draggedCol && target.classList.contains('draggable')) {
+                    const bounding = target.getBoundingClientRect();
+                    const offset = bounding.x + (bounding.width / 2);
+                    if (e.clientX > offset) {
+                        target.style.borderRight = '2px solid #3b82f6';
+                        target.style.borderLeft = '';
+                    } else {
+                        target.style.borderLeft = '2px solid #3b82f6';
+                        target.style.borderRight = '';
+                    }
+                }
+            });
+
+            headerRow.addEventListener('dragleave', (e) => {
+                const target = e.target.closest('th');
+                if (target) {
+                    target.style.borderLeft = '';
+                    target.style.borderRight = '';
+                }
+            });
+
+            headerRow.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const target = e.target.closest('th');
+                if (target && draggedCol && target !== draggedCol && target.classList.contains('draggable')) {
+                    const targetIndex = Array.from(headerRow.children).indexOf(target);
+                    const draggedIndex = Array.from(headerRow.children).indexOf(draggedCol);
+
+                    if (e.clientX > target.getBoundingClientRect().x + (target.getBoundingClientRect().width / 2)) {
+                        headerRow.insertBefore(draggedCol, target.nextElementSibling);
+                    } else {
+                        headerRow.insertBefore(draggedCol, target);
+                    }
+                    
+                    // Reordenar todas las celdas en cada fila
+                    const allRows = Array.from(bodyRow.children);
+                    allRows.forEach(row => {
+                        const draggedCell = row.children[draggedIndex];
+                        const targetCell = row.children[targetIndex];
+                        if (e.clientX > target.getBoundingClientRect().x + (target.getBoundingClientRect().width / 2)) {
+                            row.insertBefore(draggedCell, targetCell.nextElementSibling);
+                        } else {
+                            row.insertBefore(draggedCell, targetCell);
+                        }
+                    });
+                }
+                target.style.borderLeft = '';
+                target.style.borderRight = '';
+            });
+
+            headerRow.addEventListener('dragend', () => {
+                if (draggedCol) {
+                    draggedCol.classList.remove('dragging');
+                    draggedCol = null;
+                }
+            });
+            
+            // Lógica para añadir/eliminar filas y columnas
+            addRowBtn.addEventListener('click', () => {
+                const numCols = headerRow.children.length - 1;
+                const tr = document.createElement('tr');
+                const rowHeader = document.createElement('th');
+                rowHeader.classList.add('p-2', 'border', 'row-header', 'text-sm');
+                rowHeader.textContent = bodyRow.children.length + 1;
+                tr.appendChild(rowHeader);
+                
+                for (let i = 0; i < numCols; i++) {
+                    const td = document.createElement('td');
+                    td.classList.add('p-2', 'data-cell');
+                    td.textContent = '';
+                    td.tabIndex = 0;
+                    tr.appendChild(td);
+                }
+                bodyRow.appendChild(tr);
+            });
+            
+            removeRowBtn.addEventListener('click', () => {
+                if (bodyRow.children.length > 0) {
+                    bodyRow.removeChild(bodyRow.lastElementChild);
+                }
+            });
+
+            addColBtn.addEventListener('click', () => {
+                const numCols = headerRow.children.length - 1;
+                const newColIndex = numCols;
+                const newHeader = document.createElement('th');
+                newHeader.classList.add('p-2', 'border', 'header-cell', 'draggable');
+                newHeader.setAttribute('draggable', 'true');
+                newHeader.textContent = columnLabels[newColIndex] || `Col ${newColIndex + 1}`;
+                newHeader.dataset.colIndex = newColIndex;
+                headerRow.appendChild(newHeader);
+                
+                Array.from(bodyRow.children).forEach(row => {
+                    const newCell = document.createElement('td');
+                    newCell.classList.add('p-2', 'data-cell');
+                    newCell.textContent = '';
+                    newCell.tabIndex = 0;
+                    row.appendChild(newCell);
+                });
+            });
+
+            removeColBtn.addEventListener('click', () => {
+                if (headerRow.children.length > 2) {
+                    headerRow.removeChild(headerRow.lastElementChild);
+                    Array.from(bodyRow.children).forEach(row => {
+                        row.removeChild(row.lastElementChild);
+                    });
+                }
+            });
+
+            // Lógica de "optimización" para la tarea en binas
+            optimizeBtn.addEventListener('click', () => {
+                const headers = Array.from(headerRow.children).slice(1).map(th => th.textContent);
+                const orderedHeaders = ['ID', 'Nombre', 'Materia', 'Calificación'];
+                const currentOrder = headers.map(h => h.toLowerCase());
+                const optimalOrder = orderedHeaders.map(h => h.toLowerCase());
+                
+                let needsReorder = false;
+                for (let i = 0; i < currentOrder.length; i++) {
+                    if (currentOrder[i] !== optimalOrder[i]) {
+                        needsReorder = true;
+                        break;
+                    }
+                }
+
+                if (needsReorder) {
+                    const newHeaderOrder = [];
+                    orderedHeaders.forEach(optHeader => {
+                        const headerEl = headerRow.querySelector(`[data-col-index="${initialHeaders.indexOf(optHeader)}"]`);
+                        if (headerEl) {
+                            newHeaderOrder.push(headerEl.cloneNode(true));
+                        }
+                    });
+
+                    // Limpiar y re-agregar las cabeceras en el nuevo orden
+                    while(headerRow.children.length > 1) {
+                        headerRow.removeChild(headerRow.lastChild);
+                    }
+                    newHeaderOrder.forEach(th => headerRow.appendChild(th));
+                    
+                    // Reordenar las celdas en cada fila
+                    Array.from(bodyRow.children).forEach(row => {
+                        const newRowCells = [];
+                        orderedHeaders.forEach(optHeader => {
+                            const colIndex = initialHeaders.indexOf(optHeader);
+                            newRowCells.push(row.children[colIndex + 1].cloneNode(true));
+                        });
+                        
+                        while(row.children.length > 1) {
+                            row.removeChild(row.lastChild);
+                        }
+                        newRowCells.forEach(cell => row.appendChild(cell));
+                    });
+                    
+                    // Mostrar mensaje de éxito
+                    messageBox.textContent = '¡La presentación de los datos ha sido optimizada! Las columnas ahora están ordenadas lógicamente (ID, Nombre, Materia, Calificación) para una mejor lectura.';
+                    messageBox.classList.remove('hidden');
+                } else {
+                    messageBox.textContent = '¡La presentación ya está en un orden lógico y claro! ¡Excelente trabajo!';
+                    messageBox.classList.remove('hidden');
+                }
+            });
+
+            // Generar la tabla inicial
+            generateGrid();
+        });
+    </script>
+</body>
+</html>
